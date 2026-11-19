@@ -21,11 +21,18 @@ const { DatabaseSync } = require('node:sqlite');
 const ALGORITHM_VERSION = '2.2.0';
 const GRAVITY_MS2 = 9.80665;
 
-const getDbPath = () => process.env.LABSIS_DB_PATH || 'C:/Users/danie/labsis_telemetry/labsis_telemetry.db';
-const getReportsDir = () => process.env.LABSIS_REPORTS_DIR || 'C:/Users/danie/labsis_telemetry/reports';
-const getCsvDir = () => process.env.LABSIS_CSV_DIR || 'C:/Users/danie/labsis_telemetry/csv';
-const getEdgePath = () => process.env.LABSIS_EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const getGeocodeCachePath = () => process.env.LABSIS_GEOCODE_CACHE_PATH || 'C:/Users/danie/labsis_telemetry/geocode_cache.json';
+const getDbPath = () => process.env.LABSIS_DB_PATH || path.join(__dirname, 'labsis_telemetry.db');
+const getReportsDir = () => process.env.LABSIS_REPORTS_DIR || path.join(__dirname, 'reports');
+const getCsvDir = () => process.env.LABSIS_CSV_DIR || path.join(__dirname, 'csv');
+const getEdgePath = () => {
+    if (process.env.LABSIS_EDGE_PATH) return process.env.LABSIS_EDGE_PATH;
+    const x86 = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+    if (fs.existsSync(x86)) return x86;
+    const x64 = 'C:/Program Files/Microsoft/Edge/Application/msedge.exe';
+    if (fs.existsSync(x64)) return x64;
+    return x86;
+};
+const getGeocodeCachePath = () => process.env.LABSIS_GEOCODE_CACHE_PATH || path.join(__dirname, 'geocode_cache.json');
 
 /**
  * Escapes HTML special characters to prevent injection/rendering glitches from DB or network strings.
