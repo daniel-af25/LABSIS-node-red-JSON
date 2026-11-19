@@ -1,0 +1,23 @@
+# Credenciais e tokens do Node-RED (nunca enviar para o GitHub)
+*cred.json
+*cred.json.*
+
+# Estado local de runtime, utilizadores e sessões
+.config*.json
+.config*.json.*
+.sessions.json
+
+# Backups automáticos e manuais do Node-RED
+*.backup
+*.backup_*
+*.bak
+*.bak_*
+.flows.json.backup
+
+# Dependências (reinstaláveis com npm install via package.json)
+node_modules/
+
+# Logs e ficheiros temporários
+*.log
+.DS_Store
+Thumbs.db
