@@ -7,8 +7,8 @@
 Do this while no trip is being recorded.
 
 1. Copy the folder `C:/Users/danie/labsis_telemetry` to a safe place. It contains the database.
-2. Copy `telemetry/generate_trip_debrief.js` and `telemetry/telemetry-core.cjs` from this branch to `C:/Users/danie/labsis_telemetry`. Do **not** copy `labsis_telemetry.db`: yours is newer.
-3. Use `flows.json` of this branch in Node-RED, and deploy.
+2. Copy `telemetry/generate_trip_debrief.js` and `telemetry/telemetry-core.cjs` to `C:/Users/danie/labsis_telemetry`. Do **not** copy `labsis_telemetry.db`: yours is newer.
+3. Stop Node-RED, replace its `flows.json` with the one of this repository, and start it again.
 4. Test the script with a trip that you already have. It writes the CSV and PDF of that trip again and sends no email:
 
    ```powershell
@@ -21,7 +21,7 @@ Do this while no trip is being recorded.
 
 ## Go back
 
-Use `flows.json` and `generate_trip_debrief.js` of the branch `main` again. The new database columns can stay: the old version ignores them.
+Stop Node-RED and use `flows.json` and `telemetry/generate_trip_debrief.js` of commit `9d93d8d`, the last one before this version. The new database columns can stay: the old version ignores them.
 
 ## What the flow does now
 
