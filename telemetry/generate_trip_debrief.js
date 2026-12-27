@@ -48,7 +48,11 @@ let telemetryCore;
 function loadTelemetryCore() {
     if (telemetryCore === undefined) {
         try {
-            telemetryCore = require(process.env.LABSIS_CORE_PATH || path.join(__dirname, 'telemetry-core.cjs'));
+            const core = require(process.env.LABSIS_CORE_PATH || path.join(__dirname, 'telemetry-core.cjs'));
+            if (typeof core.scoreTrip !== 'function' || typeof core.carLimits !== 'function') {
+                throw new Error('the file is incomplete');
+            }
+            telemetryCore = core;
         } catch (err) {
             console.error(`[DEBRIEF] telemetry-core.cjs could not be loaded: ${err.message}`);
             telemetryCore = null;
@@ -58,10 +62,11 @@ function loadTelemetryCore() {
 }
 
 /** Scores the exported CSV. Never throws: without a score, `noScoreReason` says why. */
-function scoreTrip(csvContent, catalog) {
+function scoreTrip(csvContent, catalog, sampleCount) {
     const none = { score: null, grade: 'N/A', margin: null, pillars: [], incidents: [], quality: { reasons: [] } };
+    if (sampleCount === 0) return { ...none, noScoreReason: 'the trip has no recorded samples' };
     const core = loadTelemetryCore();
-    if (!core) return { ...none, noScoreReason: 'the scoring file telemetry-core.cjs is missing' };
+    if (!core) return { ...none, noScoreReason: 'the scoring file telemetry-core.cjs is missing or incomplete' };
     try {
         return core.scoreTrip(csvContent, catalog);
     } catch (err) {
@@ -1397,7 +1402,7 @@ async function generateDebriefReport(sessionId) {
         fs.writeFileSync(csvPath, csvContent, 'utf8');
         console.log(`[DEBRIEF] Simulator CSV exported to: ${csvPath}`);
 
-        const scored = scoreTrip(csvContent, catalog);
+        const scored = scoreTrip(csvContent, catalog, points.length);
         const hasScore = scored.score !== null;
         const totalDistanceKm = scored.distanceKm ?? signalDistanceKm;
         console.log(`[DEBRIEF] ${hasScore ? `Score ${scored.score} (${scored.scoringVersion})` : `No score: ${scored.noScoreReason}`}`);
