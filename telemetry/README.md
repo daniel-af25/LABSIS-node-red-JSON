@@ -33,6 +33,7 @@ Stop Node-RED and use `flows.json` and `telemetry/generate_trip_debrief.js` of c
 | GPS stopped | The score is kept if the GPS time stops for up to 60 s, comes back, and the recorded samples fill at least 80% of that time. Before, 5 s were enough to lose it. |
 | Speed without a GPS fix | Stored as `NULL`, not 0. The gauge still shows 0. |
 | New columns | `lux`, `azMin`, `azMax` (g), `gxPk`, `gyPk` (°/s), `imuN`, `gpsAge` (ms) and `csErr`, added once at startup. They stay empty until the firmware sends them. |
+| Distance | The distance travelled, also across short recording gaps. The simulator shows only the recorded road, so its number can be smaller. |
 | Light sensor | Send `"lux"` as a number at 5 Hz, with all other fields unchanged. |
 | CSV | The same 33 columns in the same order. `catalog_id` and the new values come after them. |
 
@@ -45,6 +46,8 @@ Axes and signs are those of the board, as before: X lateral, Y longitudinal, Z u
 ```powershell
 node C:/Users/danie/labsis_telemetry/import_corrected_trip.js "<corrected.csv>" <new trip id> <recorded trip id> [<second recorded trip id>]
 ```
+
+Two optional columns of the CSV are used: `gps_estimated` (1 = position and speed were estimated) and `board_moving` (1 = the board was not fixed). Rows with `board_moving` count for the distance and the map, but not for the score, the peaks and the force diagram, and the report says so.
 
 Then make its report with `generate_trip_debrief.js <new trip id>`.
 

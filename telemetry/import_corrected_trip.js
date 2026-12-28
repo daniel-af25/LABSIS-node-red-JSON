@@ -11,7 +11,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 /** Columns that only newer databases have. */
-const EXTRA_COLUMNS = { lux: 'REAL', gpsEst: 'INTEGER' };
+const EXTRA_COLUMNS = { lux: 'REAL', gpsEst: 'INTEGER', boardMoving: 'INTEGER' };
 
 function readCsv(file) {
     const [head, ...lines] = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/);
@@ -60,7 +60,7 @@ function importTrip(csvFile, newId, recordedIds) {
         const first = rows[0];
         const last = rows[rows.length - 1];
         const values = rows.map(r => number(r.speed_kmh)).filter(v => v !== null);
-        const peakG = rows.reduce((max, r) => Math.max(max, Math.hypot(number(r.accel_x_raw_g) ?? 0, number(r.accel_y_raw_g) ?? 0)), 0);
+        const peakG = rows.filter(r => r.board_moving !== '1').reduce((max, r) => Math.max(max, Math.hypot(number(r.accel_x_raw_g) ?? 0, number(r.accel_y_raw_g) ?? 0)), 0);
         const session = {
             ...recorded[0],
             id: newId,
@@ -81,14 +81,14 @@ function importTrip(csvFile, newId, recordedIds) {
         db.prepare(`INSERT INTO sessions (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`).run(...Object.values(session));
 
         const insert = db.prepare(`INSERT INTO telemetry_points
-            (session_id, timestamp, speed, temp, lat, lon, accelX, accelY, accelZ, gyroX, gyroY, gyroZ, lux, gpsEst)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+            (session_id, timestamp, speed, temp, lat, lon, accelX, accelY, accelZ, gyroX, gyroY, gyroZ, lux, gpsEst, boardMoving)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
         let temp = null;
         for (const r of rows) {
             temp = temperatures.get(r.timestamp) ?? temp;
             insert.run(newId, r.timestamp, number(r.speed_kmh), temp, number(r.lat), number(r.lon),
                 number(r.accel_x_raw_g), number(r.accel_y_raw_g), number(r.accel_z_raw_g),
-                number(r.gyro_x_dps), number(r.gyro_y_dps), number(r.gyro_z_dps), number(r.lux), number(r.gps_estimated));
+                number(r.gyro_x_dps), number(r.gyro_y_dps), number(r.gyro_z_dps), number(r.lux), number(r.gps_estimated), number(r.board_moving));
         }
         db.exec('COMMIT');
         return rows.length;

@@ -1099,7 +1099,7 @@ function processSignals(rawPoints, opts = {}) {
         p.compensatedGyroZ = p.gyroZ - biasGyroZ;
 
         // Road Grade Tracking across valid non-gap pairs
-        const isMeasured = p.speedKnown && p.imuValid;
+        const isMeasured = p.speedKnown && p.imuValid && !isBoardMoving(p);
         if (i > 0 && !isGap && dt > 0 && isMeasured && pPrev.speedKnown && pPrev.imuValid) {
             const vDeltaMs = (p.speed - pPrev.speed) / 3.6;
             const gpsKinematicG = (vDeltaMs / dt) / GRAVITY_MS2;
@@ -1116,7 +1116,7 @@ function processSignals(rawPoints, opts = {}) {
         p.roadGradePct = Number(((dynamicPitchBiasY - initialPitchBiasY) * 100.0).toFixed(1));
 
         // Motion-only peak G tracking
-        if (p.speed > 5.0 && p.imuValid) {
+        if (p.speed > 5.0 && p.imuValid && !isBoardMoving(p)) {
             const latG = Math.abs(p.compensatedLatG);
             const lonG = Math.abs(p.compensatedLonG);
             if (latG > peakLatG) peakLatG = latG;
@@ -1203,6 +1203,33 @@ function processSignals(rawPoints, opts = {}) {
     };
 }
 
+/** Rows of a corrected trip where the board moved in the car: they have a place, but no usable forces. */
+const isBoardMoving = p => Number(p.boardMoving) > 0;
+
+function formatMinSec(sec) {
+    const total = Math.round(sec);
+    return total >= 60 ? `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, '0')} s` : `${total} s`;
+}
+
+/**
+ * Describes a trip that is scored without the rows where the board moved. To the calculations those
+ * rows look like missing recording, so the real gaps are counted here.
+ */
+function describeBoardMovement(points) {
+    let movingSec = 0;
+    let missingSec = 0;
+    for (let i = 1; i < points.length; i++) {
+        const sec = (points[i].timestampMs - points[i - 1].timestampMs) / 1000;
+        if (!(sec > 0)) continue;
+        if (sec > 1.0) missingSec += sec;
+        else if (isBoardMoving(points[i])) movingSec += sec;
+    }
+    return [
+        `Not scored: ${formatMinSec(movingSec)} in which the board was not fixed. The distance and the map include them.`,
+        ...(missingSec > 0 ? [`${formatMinSec(missingSec)} of recording are missing.`] : [])
+    ];
+}
+
 /** Share of the friction ellipse in use, for the CSV and the G-G diagram. */
 function annotateKammIndex(points, limits) {
     for (const p of points) {
@@ -1221,7 +1248,8 @@ const OPTIONAL_CSV_COLUMNS = [
     ['imu_samples', 'imuN', 0],
     ['gps_fix_age_ms', 'gpsAge', 0],
     ['nmea_checksum_errors', 'csErr', 0],
-    ['gps_estimated', 'gpsEst', 0]
+    ['gps_estimated', 'gpsEst', 0],
+    ['board_moving', 'boardMoving', 0]
 ];
 
 /**
@@ -1403,14 +1431,22 @@ async function generateDebriefReport(sessionId) {
         fs.writeFileSync(csvPath, csvContent, 'utf8');
         console.log(`[DEBRIEF] Simulator CSV exported to: ${csvPath}`);
 
-        const scored = scoreTrip(csvContent, catalog, points.length);
+        // Rows where the board moved stay in the CSV, the distance and the map, but not in the score
+        const steadyPoints = points.filter(p => !isBoardMoving(p));
+        const hasBoardMovement = steadyPoints.length < points.length;
+        const scoredCsv = hasBoardMovement
+            ? buildTripCsvContent({ sessionId, session, points: steadyPoints, kammLimits, catalogId: catalog.id })
+            : csvContent;
+        const scored = scoreTrip(scoredCsv, catalog, steadyPoints.length);
         const hasScore = scored.score !== null;
-        const totalDistanceKm = scored.distanceKm ?? signalDistanceKm;
+        // Travelled: short recording gaps are bridged between their GPS points. The score only uses recorded road.
+        const totalDistanceKm = signalDistanceKm;
+        const scoredDistanceKm = scored.distanceKm ?? signalDistanceKm;
         console.log(`[DEBRIEF] ${hasScore ? `Score ${scored.score} (${scored.scoringVersion})` : `No score: ${scored.noScoreReason}`}`);
 
         // Hybrid Distance-Duration Normalization
         const equivalentUrbanKm = (scored.movingSec ?? signalMovingSec) / 60.0 / 2.5;
-        const effectiveDistanceKm = Math.max(2.0, 0.70 * totalDistanceKm + 0.30 * equivalentUrbanKm);
+        const effectiveDistanceKm = Math.max(2.0, 0.70 * scoredDistanceKm + 0.30 * equivalentUrbanKm);
         const allIncidents = scored.incidents;
         const totalDeductions = hasScore ? allIncidents.reduce((acc, cur) => acc + cur.points, 0) : 0;
         const deductionsPer10Km = (totalDeductions / effectiveDistanceKm) * 10.0;
@@ -1549,7 +1585,7 @@ async function generateDebriefReport(sessionId) {
         }
 
         const limits = { accelLimit, brakeLimit, latLimit, diagnostics: kammLimits.diagnostics };
-        const ggDiagramSvg = generateGGDiagramSvg(points, limits);
+        const ggDiagramSvg = generateGGDiagramSvg(steadyPoints, limits);
         const peaks = { peakLatG, peakAccelG, peakBrakeG };
         const ggFooterHtml = renderGGCardFooterHtml(peaks, limits);
 
@@ -1593,7 +1629,9 @@ async function generateDebriefReport(sessionId) {
         const qualityLines = [
             ...(scored.margin ? scored.margin.text : []),
             ...(hasScore ? [] : [`No score: ${scored.noScoreReason}.`]),
-            ...scored.quality.reasons.filter(reason => !reason.startsWith('No score')),
+            ...scored.quality.reasons.filter(reason => !reason.startsWith('No score')
+                && !(hasBoardMovement && /recording/.test(reason))),
+            ...(hasBoardMovement ? describeBoardMovement(points) : []),
             ...(estimatedGpsSec > 0 ? [`Position and speed estimated for ${estimatedGpsSec} s without GPS.`] : [])
         ];
         const QUALITY_LABELS = { good: ['GOOD', '#10b981'], reservations: ['USABLE WITH RESERVATIONS', '#fbbf24'] };
