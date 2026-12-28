@@ -27,10 +27,10 @@
             "fn_v23_columns",
             "sql_v23_columns"
         ],
-        "x": 24,
+        "x": 4,
         "y": 59,
-        "w": 652,
-        "h": 108
+        "w": 702,
+        "h": 122
     },
     {
         "id": "grp_canvas_theme_header",
@@ -114,7 +114,7 @@
         ],
         "x": 914,
         "y": 179,
-        "w": 732,
+        "w": 742,
         "h": 142
     },
     {
@@ -208,8 +208,8 @@
         ],
         "x": 34,
         "y": 1269,
-        "w": 782,
-        "h": 230
+        "w": 792,
+        "h": 232
     },
     {
         "id": "grp_canvas_pdf_engine",
@@ -238,11 +238,12 @@
         "id": "d031960728fdecb8",
         "type": "mqtt-broker",
         "name": "",
-        "broker": "localhost",
-        "port": 1883,
+        "broker": "labsis-telemetry-93b11452.a01.euc1.aws.hivemq.cloud",
+        "port": "8883",
+        "tls": "",
         "clientid": "",
         "autoConnect": true,
-        "usetls": false,
+        "usetls": true,
         "protocolVersion": 4,
         "keepalive": 60,
         "cleansession": true,
