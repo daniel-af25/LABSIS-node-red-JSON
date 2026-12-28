@@ -30,6 +30,7 @@ Stop Node-RED and use `flows.json` and `telemetry/generate_trip_debrief.js` of c
 | Score | Only the debrief calculates it. The dashboard shows `...` until the PDF is ready, then the same score, which is also saved in `sessions.efficiency_score`. |
 | No score | When the data does not support one, for example with a dead motion sensor. The PDF, the CSV and the email are made, and say why. |
 | Live warnings | Use the limits of the selected car, without the offset of the sensor at rest. Fixed values if the limits cannot be calculated. |
+| GPS stopped | The score is kept if the GPS time stops for up to 60 s, comes back, and the recorded samples fill at least 80% of that time. Before, 5 s were enough to lose it. |
 | Speed without a GPS fix | Stored as `NULL`, not 0. The gauge still shows 0. |
 | New columns | `lux`, `azMin`, `azMax` (g), `gxPk`, `gyPk` (°/s), `imuN`, `gpsAge` (ms) and `csErr`, added once at startup. They stay empty until the firmware sends them. |
 | Light sensor | Send `"lux"` as a number at 5 Hz, with all other fields unchanged. |
@@ -37,6 +38,18 @@ Stop Node-RED and use `flows.json` and `telemetry/generate_trip_debrief.js` of c
 
 Axes and signs are those of the board, as before: X lateral, Y longitudinal, Z up. Gyro X is pitch and gyro Y is roll.
 
+## Report of a corrected trip
+
+`import_corrected_trip.js` adds a corrected CSV to the database as a **new** trip, so the recorded one stays as it is. Copy it next to the other two files, and back up the database first. Driver, car and temperature come from the recorded trips.
+
+```powershell
+node C:/Users/danie/labsis_telemetry/import_corrected_trip.js "<corrected.csv>" <new trip id> <recorded trip id> [<second recorded trip id>]
+```
+
+Then make its report with `generate_trip_debrief.js <new trip id>`.
+
 ## Update the calculations
+
+`telemetry-core.cjs` has one change that is not in telemetry-sim: the 60 s rule for a stopped GPS. Add it again after building the file.
 
 In telemetry-sim, run `npm run build:debrief` and copy `dist-debrief/telemetry-core.cjs` here. Its first lines name the scoring version and the commit it was made from.

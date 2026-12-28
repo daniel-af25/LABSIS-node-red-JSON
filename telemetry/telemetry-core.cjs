@@ -1,5 +1,6 @@
-/* Made by "npm run build:debrief" in github.com/daniel-af25/telemetry-sim, commit e676e8fe0a.
-Scoring v2.3. Do not edit: change the source there and build it again. */
+/* Made by "npm run build:debrief" in github.com/daniel-af25/telemetry-sim, commit e676e8fe0a, with one change that
+exists only here: a stop of the GPS time of up to 60 s keeps the score (see isBridged and isStale). Scoring v2.3.
+If you build this file again, add that change again. */
 Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 // src/core/csvUtils.ts
 /**
@@ -42,6 +43,8 @@ function splitCsvLine(line, delimiter = ",") {
 *   npx vitest run test/timestamps.test.ts
 */
 var DEFAULT_DT_SEC = .2;
+/** Share of the stop that must be recorded, so that the time of its rows is known. */
+var MIN_BRIDGED_STOP_SHARE = .8;
 var EPOCH_MS_THRESHOLD = 0xe8d4a51000;
 var ISO_8601_PATTERN = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 /**
@@ -82,10 +85,14 @@ function repairTimeline(rawMs, nominalMs = DEFAULT_DT_SEC * 1e3) {
 	const unreadable = (i) => !Number.isFinite(raw(i));
 	const mostReadable = rawMs.filter(Number.isFinite).length * 2 >= n;
 	const frozen = new Array(n).fill(false);
+	let hasUnbridgedStop = false;
 	for (let start = 0, i = 1; i <= n; i++) {
 		if (i < n && (raw(i) === raw(start) || unreadable(i) && unreadable(start))) continue;
 		const coldStart = start === 0 && unreadable(start) && mostReadable;
-		if (i - start > 25 && !coldStart) frozen.fill(true, start, i);
+		if (i - start > 25 && !coldStart) {
+			frozen.fill(true, start, i);
+			if (!isBridged(unreadable(start) ? start - 1 : start, i, raw, nominalMs)) hasUnbridgedStop = true;
+		}
 		start = i;
 	}
 	const anchors = longestIncreasingRun(rawMs);
@@ -113,7 +120,8 @@ function repairTimeline(rawMs, nominalMs = DEFAULT_DT_SEC * 1e3) {
 	return {
 		timesMs,
 		repairedCount,
-		frozen
+		frozen,
+		hasUnbridgedStop
 	};
 }
 /**
@@ -144,6 +152,12 @@ function longestIncreasingRun(values) {
 /** Whether rows `a` to `b` are too far apart to have been recorded without an interruption. */
 function spansGap(a, b, raw, nominalMs) {
 	return raw(b) - raw(a) - (b - a - 1) * nominalMs > 1e3;
+}
+/** Whether the rows from `a` to `b` account for the time between them, up to `MAX_BRIDGED_STOP_SEC`. */
+function isBridged(a, b, raw, nominalMs) {
+	const clockMs = raw(b) - raw(a);
+	const recordedMs = (b - a) * nominalMs;
+	return clockMs <= 6e4 && recordedMs >= clockMs * MIN_BRIDGED_STOP_SHARE && recordedMs <= clockMs + 1e3;
 }
 /**
 * Where rows are squeezed closer than the nominal interval, releases the neighbouring anchor
@@ -305,6 +319,7 @@ function parseCsv(csvContent) {
 		repairedTimestampCount: 0,
 		imuFault: [],
 		gpsTimeFrozen: [],
+		hasUnbridgedStop: false,
 		speedEstimated: [],
 		speedOneSided: []
 	};
@@ -434,6 +449,10 @@ function parseCsv(csvContent) {
 	};
 	const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
 	const timing = computeSampleTiming(timeline.timesMs);
+	const isStale = filteredRows.map((row, i) => timeline.frozen[i] === true && row.timestampMs === filteredRows[i - 1]?.timestampMs);
+	filteredRows.forEach((row, i) => {
+		if (isStale[i]) row.speed = NaN;
+	});
 	const { estimated: speedEstimated, oneSided: speedOneSided } = estimateUnknownSpeeds(filteredRows, timing);
 	const data = filteredRows.map((row, idx) => {
 		const sampleTiming = timing[idx];
@@ -461,6 +480,7 @@ function parseCsv(csvContent) {
 		repairedTimestampCount: timeline.repairedCount,
 		imuFault,
 		gpsTimeFrozen: timeline.frozen,
+		hasUnbridgedStop: timeline.hasUnbridgedStop,
 		speedEstimated,
 		speedOneSided
 	};
@@ -2514,7 +2534,7 @@ function runTelemetryPipeline(csvText, options = {}) {
 		if (frozen > 0) gradeWithheldReasons.push("imu_frozen");
 		if (invalid > 0) gradeWithheldReasons.push("imu_invalid");
 	}
-	if (parsed.gpsTimeFrozen.includes(true)) gradeWithheldReasons.push("gps_time_frozen");
+	if (parsed.hasUnbridgedStop) gradeWithheldReasons.push("gps_time_frozen");
 	const isSufficientData = gradeWithheldReasons.length === 0 && hasSufficientTelemetry(samplesIso.length, measuredMovingSec);
 	const pillars = computeDrivingSkillPillars(samplesIso, incidents, effectiveDistanceKm);
 	const overall = computeOverallScore(pillars);

@@ -1220,7 +1220,8 @@ const OPTIONAL_CSV_COLUMNS = [
     ['gyro_y_peak_dps', 'gyPk', 2],
     ['imu_samples', 'imuN', 0],
     ['gps_fix_age_ms', 'gpsAge', 0],
-    ['nmea_checksum_errors', 'csErr', 0]
+    ['nmea_checksum_errors', 'csErr', 0],
+    ['gps_estimated', 'gpsEst', 0]
 ];
 
 /**
@@ -1588,10 +1589,12 @@ async function generateDebriefReport(sessionId) {
 
         const luxText = Number.isFinite(averageLux) ? averageLux.toFixed(averageLux < 100 ? 1 : 0) : '--';
 
+        const estimatedGpsSec = Math.round(points.filter(p => Number(p.gpsEst) > 0).length * 0.2);
         const qualityLines = [
             ...(scored.margin ? scored.margin.text : []),
             ...(hasScore ? [] : [`No score: ${scored.noScoreReason}.`]),
-            ...scored.quality.reasons.filter(reason => !reason.startsWith('No score'))
+            ...scored.quality.reasons.filter(reason => !reason.startsWith('No score')),
+            ...(estimatedGpsSec > 0 ? [`Position and speed estimated for ${estimatedGpsSec} s without GPS.`] : [])
         ];
         const QUALITY_LABELS = { good: ['GOOD', '#10b981'], reservations: ['USABLE WITH RESERVATIONS', '#fbbf24'] };
         const [qualityLabel, qualityColor] = QUALITY_LABELS[scored.quality.level] || ['NOT ENOUGH FOR A SCORE', '#f43f5e'];
